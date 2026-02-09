@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tragedy of the Commons</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- ─── JOIN / CREATE SCREEN ─── -->
+    <div id="screen-join" class="screen active">
+      <div class="join-container">
+        <div class="logo">
+          <div class="logo-icon">
+            <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="40" cy="40" r="36" stroke="currentColor" stroke-width="3"/>
+              <path d="M20 50 Q30 25 40 30 Q50 25 60 50" stroke="currentColor" stroke-width="2.5" fill="none"/>
+              <circle cx="30" cy="42" r="3" fill="currentColor" opacity="0.6"/>
+              <circle cx="40" cy="38" r="3" fill="currentColor" opacity="0.6"/>
+              <circle cx="50" cy="42" r="3" fill="currentColor" opacity="0.6"/>
+              <path d="M25 55 Q40 65 55 55" stroke="currentColor" stroke-width="2" fill="none" opacity="0.4"/>
+            </svg>
+          </div>
+          <h1>Tragedy of the Commons</h1>
+          <p class="subtitle">A classroom game about shared resources</p>
+        </div>
+
+        <div class="tab-buttons">
+          <button class="tab-btn active" data-tab="join">Join Game</button>
+          <button class="tab-btn" data-tab="create">Create Game</button>
+        </div>
+
+        <div id="tab-join" class="tab-content active">
+          <div class="form-group">
+            <label for="join-room">Room Code</label>
+            <input type="text" id="join-room" placeholder="e.g. ABM101" maxlength="20" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label for="join-name">Your Name</label>
+            <input type="text" id="join-name" placeholder="Enter your name" maxlength="30" autocomplete="off">
+          </div>
+          <button id="btn-join" class="btn btn-primary">Join Room</button>
+        </div>
+
+        <div id="tab-create" class="tab-content">
+          <div class="form-group">
+            <label for="create-room">Room Code</label>
+            <input type="text" id="create-room" placeholder="e.g. ABM101" maxlength="20" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label for="create-name">Your Name</label>
+            <input type="text" id="create-name" placeholder="Instructor" maxlength="30" autocomplete="off">
+          </div>
+
+          <div class="config-section">
+            <h3>Game Settings</h3>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="cfg-resource">Starting Resource</label>
+                <input type="number" id="cfg-resource" value="50" min="10" max="1000">
+              </div>
+              <div class="form-group">
+                <label for="cfg-rounds">Max Rounds</label>
+                <input type="number" id="cfg-rounds" value="10" min="1" max="50">
+              </div>
+            </div>
+
+            <h3>Regeneration</h3>
+            <div class="form-group">
+              <label for="cfg-regen-mode">Mode</label>
+              <select id="cfg-regen-mode">
+                <option value="threshold">Threshold-based</option>
+                <option value="proportional">Proportional</option>
+              </select>
+            </div>
+
+            <div id="regen-threshold-opts">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="cfg-threshold">Threshold (%)</label>
+                  <input type="number" id="cfg-threshold" value="40" min="1" max="100">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="cfg-regen-high">Regen (above)</label>
+                  <input type="number" id="cfg-regen-high" value="10" min="0" max="100">
+                </div>
+                <div class="form-group">
+                  <label for="cfg-regen-low">Regen (below)</label>
+                  <input type="number" id="cfg-regen-low" value="2" min="0" max="100">
+                </div>
+              </div>
+            </div>
+
+            <div id="regen-proportional-opts" style="display:none;">
+              <div class="form-group">
+                <label for="cfg-regen-pct">Regen Rate (%)</label>
+                <input type="number" id="cfg-regen-pct" value="10" min="1" max="100">
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-create" class="btn btn-primary">Create Room</button>
+        </div>
+
+        <div id="join-error" class="error-msg"></div>
+      </div>
+    </div>
+
+    <!-- ─── LOBBY SCREEN ─── -->
+    <div id="screen-lobby" class="screen">
+      <div class="lobby-container">
+        <div class="room-header">
+          <span class="room-badge">ROOM</span>
+          <span id="lobby-room-id" class="room-code"></span>
+        </div>
+        <p class="lobby-status">Waiting for players to join...</p>
+
+        <div id="lobby-regen-config" class="config-section host-only" style="display:none;">
+          <h3>Regeneration Settings</h3>
+          <div class="form-group">
+            <label for="lobby-regen-mode">Mode</label>
+            <select id="lobby-regen-mode">
+              <option value="threshold">Threshold-based</option>
+              <option value="proportional">Proportional</option>
+            </select>
+          </div>
+          <div id="lobby-regen-threshold-opts">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lobby-threshold">Threshold (%)</label>
+                <input type="number" id="lobby-threshold" value="40" min="1" max="100">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="lobby-regen-high">Above threshold</label>
+                <input type="number" id="lobby-regen-high" value="10" min="0" max="100">
+              </div>
+              <div class="form-group">
+                <label for="lobby-regen-low">Below threshold</label>
+                <input type="number" id="lobby-regen-low" value="2" min="0" max="100">
+              </div>
+            </div>
+          </div>
+          <div id="lobby-regen-proportional-opts" style="display:none;">
+            <div class="form-group">
+              <label for="lobby-regen-pct">Regen Rate (%)</label>
+              <input type="number" id="lobby-regen-pct" value="10" min="1" max="100">
+            </div>
+          </div>
+          <button id="btn-update-regen" class="btn btn-secondary btn-sm">Update Settings</button>
+        </div>
+
+        <div class="player-list">
+          <h3>Players <span id="lobby-player-count" class="badge">0</span></h3>
+          <ul id="lobby-players"></ul>
+        </div>
+
+        <div class="game-info-cards">
+          <div class="info-card">
+            <span class="info-label">Resource</span>
+            <span id="lobby-resource" class="info-value">50</span>
+          </div>
+          <div class="info-card">
+            <span class="info-label">Rounds</span>
+            <span id="lobby-rounds" class="info-value">10</span>
+          </div>
+          <div class="info-card">
+            <span class="info-label">Regen</span>
+            <span id="lobby-regen-info" class="info-value info-value-sm">Threshold</span>
+          </div>
+        </div>
+
+        <button id="btn-start" class="btn btn-primary host-only" style="display:none;">Start Game</button>
+      </div>
+    </div>
+
+    <!-- ─── GAME SCREEN ─── -->
+    <div id="screen-game" class="screen">
+      <div class="game-container">
+        <div class="game-header">
+          <div class="room-header">
+            <span class="room-badge">ROOM</span>
+            <span id="game-room-id" class="room-code"></span>
+          </div>
+          <div class="round-info">
+            Round <span id="game-round">1</span> of <span id="game-max-rounds">10</span>
+          </div>
+        </div>
+
+        <!-- Resource Bar -->
+        <div class="resource-section">
+          <div class="resource-label">
+            <span>Shared Resource</span>
+            <span id="resource-number" class="resource-value">50</span>
+          </div>
+          <div class="resource-bar-container">
+            <div id="resource-bar" class="resource-bar" style="width: 100%"></div>
+            <div id="resource-threshold-marker" class="threshold-marker"></div>
+          </div>
+          <div class="resource-sub">
+            <span id="regen-info">Regeneration: +10 per round</span>
+          </div>
+        </div>
+
+        <!-- Submission Status -->
+        <div class="submission-status">
+          <span id="submitted-count">0</span> / <span id="total-players">0</span> players submitted
+        </div>
+
+        <!-- Player Choice Section -->
+        <div id="choice-section" class="choice-section">
+          <h3>How much will you extract?</h3>
+          <p class="choice-hint">Choose between 1 and 10 units</p>
+          <div class="choice-input-row">
+            <button class="choice-adjust" id="btn-minus">−</button>
+            <input type="number" id="choice-input" value="1" min="1" max="10">
+            <button class="choice-adjust" id="btn-plus">+</button>
+          </div>
+          <div class="choice-slider-row">
+            <span>1</span>
+            <input type="range" id="choice-slider" min="1" max="10" value="1">
+            <span>10</span>
+          </div>
+          <button id="btn-submit-choice" class="btn btn-primary">Submit Choice</button>
+        </div>
+
+        <div id="waiting-section" class="waiting-section" style="display:none;">
+          <div class="waiting-icon">✓</div>
+          <p>Your choice has been submitted.</p>
+          <p class="waiting-sub">Waiting for other players...</p>
+        </div>
+
+        <!-- Last Round Summary (shown after round 1) -->
+        <div id="round-summary" class="round-summary" style="display:none;">
+          <h3>Last Round Summary</h3>
+          <div class="summary-grid">
+            <div class="summary-item">
+              <span class="summary-label">Total Extracted</span>
+              <span id="summary-extracted" class="summary-value">0</span>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">Regenerated</span>
+              <span id="summary-regen" class="summary-value">+0</span>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">Net Change</span>
+              <span id="summary-net" class="summary-value">0</span>
+            </div>
+          </div>
+          <div id="summary-distribution" class="summary-distribution"></div>
+        </div>
+
+        <!-- Host Controls -->
+        <div id="host-controls" class="host-controls" style="display:none;">
+          <h3>Host Controls</h3>
+          <div class="host-buttons">
+            <button id="btn-advance" class="btn btn-secondary">Advance Round</button>
+            <label class="toggle-label">
+              <input type="checkbox" id="toggle-auto-advance">
+              <span>Auto-advance when all submit</span>
+            </label>
+          </div>
+          <button id="btn-reset" class="btn btn-danger btn-sm">Reset Game</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── END SCREEN ─── -->
+    <div id="screen-end" class="screen">
+      <div class="end-container">
+        <div id="end-outcome" class="end-outcome"></div>
+
+        <div class="charts-section">
+          <div class="chart-box">
+            <h3>Resource Level Over Time</h3>
+            <canvas id="chart-resource"></canvas>
+          </div>
+          <div class="chart-box">
+            <h3>Extraction Per Round</h3>
+            <canvas id="chart-extraction"></canvas>
+          </div>
+          <div class="chart-box">
+            <h3>Player Extraction History</h3>
+            <canvas id="chart-players"></canvas>
+          </div>
+        </div>
+
+        <div class="leaderboard-section">
+          <h3>Final Leaderboard</h3>
+          <p class="leaderboard-note">Total resources extracted per player</p>
+          <div id="leaderboard" class="leaderboard"></div>
+        </div>
+
+        <div class="round-details-section">
+          <h3>Round-by-Round Details</h3>
+          <div id="round-details"></div>
+        </div>
+
+        <button id="btn-play-again" class="btn btn-primary host-only" style="display:none;">Play Again</button>
+        <button id="btn-back-home" class="btn btn-secondary">Back to Home</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
