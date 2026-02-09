@@ -26,6 +26,8 @@ function createRoom(roomId, hostId, config = {}) {
     minExtract: 1,
     maxExtract: 10,
     autoAdvance: false,
+    hostIsPlayer: config.hostIsPlayer !== false, // default true, host plays
+    hideResource: config.hideResource || false,  // hide resource amount from players
 
     // Regeneration config
     regenMode: config.regenMode || 'threshold',  // 'threshold' | 'proportional'
@@ -43,26 +45,40 @@ function createRoom(roomId, hostId, config = {}) {
 }
 
 function getRoomState(room, forSocketId = null) {
+  const isHost = forSocketId === room.hostId;
   const players = [];
   for (const [sid, p] of room.players) {
     players.push({
       id: sid,
       name: p.name,
       isHost: sid === room.hostId,
+      isSpectator: sid === room.hostId && !room.hostIsPlayer,
       connected: p.connected,
       hasSubmitted: room.submissions.has(sid),
     });
   }
+
+  // Count active (non-spectator) players
+  const activePlayers = Array.from(room.players.entries())
+    .filter(([sid]) => room.hostIsPlayer || sid !== room.hostId);
+  const activePlayerCount = activePlayers.length;
+  const activeSubmittedCount = Array.from(room.submissions.keys())
+    .filter(sid => room.hostIsPlayer || sid !== room.hostId).length;
+
+  // Hide resource from non-host players if hideResource is on
+  const showResource = isHost || !room.hideResource;
 
   const state = {
     roomId: room.id,
     status: room.status,
     round: room.round,
     maxRounds: room.maxRounds,
-    resource: Math.round(room.resource * 100) / 100,
+    resource: showResource ? Math.round(room.resource * 100) / 100 : null,
     startingResource: room.startingResource,
-    playerCount: room.players.size,
-    submittedCount: room.submissions.size,
+    hideResource: room.hideResource,
+    hostIsPlayer: room.hostIsPlayer,
+    playerCount: activePlayerCount,
+    submittedCount: activeSubmittedCount,
     players,
     autoAdvance: room.autoAdvance,
     regenMode: room.regenMode,
@@ -81,7 +97,7 @@ function getRoomState(room, forSocketId = null) {
       // During active play, hide individual choices (anonymous)
       playerChoices: null,
     })),
-    isHost: forSocketId === room.hostId,
+    isHost,
   };
 
   // If game ended, include full player choices in history for reveal
@@ -96,9 +112,10 @@ function getRoomState(room, forSocketId = null) {
       ),
     }));
 
-    // Compute player totals for leaderboard
+    // Compute player totals for leaderboard (exclude spectator host)
     const totals = new Map();
     for (const [sid, p] of room.players) {
+      if (!room.hostIsPlayer && sid === room.hostId) continue;
       totals.set(sid, { name: p.name, total: 0, rounds: [] });
     }
     for (const h of room.history) {
@@ -177,7 +194,7 @@ function advanceRound(room) {
     resourceAfter,
     choiceDistribution,
     playerChoices,
-    playerCount: room.players.size,
+    playerCount: room.hostIsPlayer ? room.players.size : room.players.size - 1,
   });
 
   // Clear submissions for next round
@@ -253,7 +270,10 @@ io.on('connection', (socket) => {
   socket.on('start_game', () => {
     if (!currentRoom || socket.id !== currentRoom.hostId) return;
     if (currentRoom.status !== 'lobby') return;
-    if (currentRoom.players.size < 2) {
+    const activeCount = currentRoom.hostIsPlayer
+      ? currentRoom.players.size
+      : currentRoom.players.size - 1;
+    if (activeCount < 2) {
       socket.emit('error_msg', { message: 'Need at least 2 players to start.' });
       return;
     }
@@ -267,6 +287,8 @@ io.on('connection', (socket) => {
     if (!currentRoom || currentRoom.status !== 'active') return;
     if (!currentRoom.players.has(socket.id)) return;
     if (currentRoom.submissions.has(socket.id)) return;
+    // Spectator host cannot submit
+    if (!currentRoom.hostIsPlayer && socket.id === currentRoom.hostId) return;
 
     const val = parseInt(amount);
     if (isNaN(val) || val < currentRoom.minExtract || val > currentRoom.maxExtract) {
@@ -285,8 +307,9 @@ io.on('connection', (socket) => {
 
     // Auto-advance check
     if (currentRoom.autoAdvance) {
-      const activePlayers = Array.from(currentRoom.players.values()).filter(p => p.connected).length;
-      if (currentRoom.submissions.size >= activePlayers) {
+      const connectedActivePlayers = Array.from(currentRoom.players.entries())
+        .filter(([sid, p]) => p.connected && (currentRoom.hostIsPlayer || sid !== currentRoom.hostId)).length;
+      if (currentRoom.submissions.size >= connectedActivePlayers) {
         advanceRound(currentRoom);
         broadcastState(currentRoom);
       }
@@ -304,6 +327,19 @@ io.on('connection', (socket) => {
   socket.on('toggle_auto_advance', () => {
     if (!currentRoom || socket.id !== currentRoom.hostId) return;
     currentRoom.autoAdvance = !currentRoom.autoAdvance;
+    broadcastState(currentRoom);
+  });
+
+  socket.on('toggle_hide_resource', () => {
+    if (!currentRoom || socket.id !== currentRoom.hostId) return;
+    currentRoom.hideResource = !currentRoom.hideResource;
+    broadcastState(currentRoom);
+  });
+
+  socket.on('toggle_host_is_player', () => {
+    if (!currentRoom || socket.id !== currentRoom.hostId) return;
+    if (currentRoom.status !== 'lobby') return;
+    currentRoom.hostIsPlayer = !currentRoom.hostIsPlayer;
     broadcastState(currentRoom);
   });
 

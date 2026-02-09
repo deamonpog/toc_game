@@ -10,6 +10,7 @@ const screens = {
 };
 
 let currentState = null;
+let previousRound = 0;
 let chartResource = null;
 let chartExtraction = null;
 let chartPlayers = null;
@@ -72,6 +73,8 @@ document.getElementById('btn-create').addEventListener('click', () => {
     regenHigh: parseInt(document.getElementById('cfg-regen-high').value) || 10,
     regenLow: parseInt(document.getElementById('cfg-regen-low').value) || 2,
     regenPercent: parseInt(document.getElementById('cfg-regen-pct').value) || 10,
+    hostIsPlayer: document.getElementById('cfg-host-plays').checked,
+    hideResource: document.getElementById('cfg-hide-resource').checked,
   };
 
   socket.emit('create_room', { roomId, name, config });
@@ -127,6 +130,10 @@ document.getElementById('toggle-auto-advance').addEventListener('change', () => 
   socket.emit('toggle_auto_advance');
 });
 
+document.getElementById('toggle-hide-resource').addEventListener('change', () => {
+  socket.emit('toggle_hide_resource');
+});
+
 document.getElementById('btn-reset').addEventListener('click', () => {
   if (confirm('Reset the game? All progress will be lost.')) {
     socket.emit('reset_game');
@@ -139,6 +146,13 @@ document.getElementById('lobby-regen-mode').addEventListener('change', (e) => {
     e.target.value === 'threshold' ? 'block' : 'none';
   document.getElementById('lobby-regen-proportional-opts').style.display =
     e.target.value === 'proportional' ? 'block' : 'none';
+});
+
+document.getElementById('lobby-host-plays').addEventListener('change', () => {
+  socket.emit('toggle_host_is_player');
+});
+document.getElementById('lobby-hide-resource').addEventListener('change', () => {
+  socket.emit('toggle_hide_resource');
 });
 
 document.getElementById('btn-update-regen').addEventListener('click', () => {
@@ -197,12 +211,25 @@ socket.on('state', (state) => {
   currentState = state;
 
   if (state.status === 'lobby') {
+    previousRound = 0;
     renderLobby(state);
     showScreen('lobby');
   } else if (state.status === 'active') {
+    // Detect round transition (round advanced or first round started)
+    if (state.round > previousRound && state.history.length > 0) {
+      const last = state.history[state.history.length - 1];
+      showRoundOverlay(last, state);
+    }
+    previousRound = state.round;
     renderGame(state);
     showScreen('game');
   } else if (state.status === 'ended') {
+    // Show final round overlay then end screen
+    if (state.history.length > 0 && previousRound > 0) {
+      const last = state.history[state.history.length - 1];
+      showRoundOverlay(last, state, true);
+    }
+    previousRound = 0;
     renderEnd(state);
     showScreen('end');
   }
@@ -232,10 +259,13 @@ function renderLobby(state) {
   ul.innerHTML = '';
   state.players.forEach(p => {
     const li = document.createElement('li');
+    const tags = [];
+    if (p.isHost) tags.push('<span class="player-host-tag">Host</span>');
+    if (p.isSpectator) tags.push('<span class="player-spectator-tag">Spectator</span>');
     li.innerHTML = `
       <span class="player-dot ${p.connected ? '' : 'disconnected'}"></span>
       <span>${escapeHtml(p.name)}</span>
-      ${p.isHost ? '<span class="player-host-tag">Host</span>' : ''}
+      ${tags.join(' ')}
     `;
     ul.appendChild(li);
   });
@@ -244,6 +274,11 @@ function renderLobby(state) {
   if (state.isHost) {
     document.getElementById('btn-start').style.display = 'block';
     document.getElementById('lobby-regen-config').style.display = 'block';
+    document.getElementById('lobby-host-options').style.display = 'block';
+
+    // Sync host options
+    document.getElementById('lobby-host-plays').checked = state.hostIsPlayer;
+    document.getElementById('lobby-hide-resource').checked = state.hideResource;
 
     // Sync regen form values
     document.getElementById('lobby-regen-mode').value = state.regenMode;
@@ -259,6 +294,7 @@ function renderLobby(state) {
   } else {
     document.getElementById('btn-start').style.display = 'none';
     document.getElementById('lobby-regen-config').style.display = 'none';
+    document.getElementById('lobby-host-options').style.display = 'none';
   }
 }
 
@@ -267,49 +303,87 @@ function renderGame(state) {
   document.getElementById('game-room-id').textContent = state.roomId;
   document.getElementById('game-round').textContent = state.round;
   document.getElementById('game-max-rounds').textContent = state.maxRounds;
-  document.getElementById('resource-number').textContent = state.resource;
 
-  // Resource bar
-  const pct = (state.resource / state.startingResource) * 100;
-  const bar = document.getElementById('resource-bar');
-  bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
-  bar.className = 'resource-bar';
-  if (pct < 25) bar.classList.add('danger');
-  else if (pct < 50) bar.classList.add('warning');
+  // Resource display — handle hidden resource
+  const resourceSection = document.querySelector('.resource-section');
+  const resourceHidden = state.resource === null;
 
-  // Threshold marker
-  const marker = document.getElementById('resource-threshold-marker');
-  if (state.regenMode === 'threshold') {
-    marker.style.display = 'block';
-    marker.style.left = state.regenThresholdPercent + '%';
+  if (resourceHidden) {
+    resourceSection.classList.add('resource-hidden');
+    document.getElementById('resource-number').textContent = '???';
+    document.getElementById('resource-bar').style.width = '50%';
+    document.getElementById('resource-bar').className = 'resource-bar';
+    document.getElementById('regen-info').textContent = 'Resource amount is hidden';
   } else {
-    marker.style.display = 'none';
-  }
+    resourceSection.classList.remove('resource-hidden');
+    document.getElementById('resource-number').textContent = state.resource;
 
-  // Regen info text
-  const regenInfo = document.getElementById('regen-info');
-  if (state.regenMode === 'threshold') {
-    const threshVal = Math.round(state.startingResource * state.regenThresholdPercent / 100);
-    if (state.resource >= threshVal) {
-      regenInfo.textContent = `Regeneration: +${state.regenHigh} (resource ≥ ${threshVal})`;
+    // Resource bar
+    const pct = (state.resource / state.startingResource) * 100;
+    const bar = document.getElementById('resource-bar');
+    bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    bar.className = 'resource-bar';
+    if (pct < 25) bar.classList.add('danger');
+    else if (pct < 50) bar.classList.add('warning');
+
+    // Threshold marker
+    const marker = document.getElementById('resource-threshold-marker');
+    if (state.regenMode === 'threshold') {
+      marker.style.display = 'block';
+      marker.style.left = state.regenThresholdPercent + '%';
     } else {
-      regenInfo.textContent = `Regeneration: +${state.regenLow} (resource < ${threshVal})`;
+      marker.style.display = 'none';
     }
-  } else {
-    const regenAmount = Math.round(state.resource * state.regenPercent / 100 * 100) / 100;
-    regenInfo.textContent = `Regeneration: +${regenAmount} (${state.regenPercent}% of current)`;
+
+    // Regen info text
+    const regenInfo = document.getElementById('regen-info');
+    if (state.regenMode === 'threshold') {
+      const threshVal = Math.round(state.startingResource * state.regenThresholdPercent / 100);
+      if (state.resource >= threshVal) {
+        regenInfo.textContent = `Regeneration: +${state.regenHigh} (resource ≥ ${threshVal})`;
+      } else {
+        regenInfo.textContent = `Regeneration: +${state.regenLow} (resource < ${threshVal})`;
+      }
+    } else {
+      const regenAmount = Math.round(state.resource * state.regenPercent / 100 * 100) / 100;
+      regenInfo.textContent = `Regeneration: +${regenAmount} (${state.regenPercent}% of current)`;
+    }
   }
 
   // Submission status
   document.getElementById('submitted-count').textContent = state.submittedCount;
   document.getElementById('total-players').textContent = state.playerCount;
 
-  // Check if current player has submitted
+  // Check if current player is spectator host
   const me = state.players.find(p => p.id === socket.id);
+  const isSpectator = me && me.isSpectator;
   const hasSubmitted = me && me.hasSubmitted;
 
-  document.getElementById('choice-section').style.display = hasSubmitted ? 'none' : 'block';
-  document.getElementById('waiting-section').style.display = hasSubmitted ? 'block' : 'none';
+  // Show spectator view, choice section, or waiting section
+  const choiceSection = document.getElementById('choice-section');
+  const waitingSection = document.getElementById('waiting-section');
+  let spectatorSection = document.getElementById('spectator-section');
+
+  if (isSpectator) {
+    choiceSection.style.display = 'none';
+    waitingSection.style.display = 'none';
+    if (!spectatorSection) {
+      spectatorSection = document.createElement('div');
+      spectatorSection.id = 'spectator-section';
+      spectatorSection.className = 'spectator-section';
+      spectatorSection.innerHTML = `
+        <div class="spectator-icon">👁</div>
+        <p>You are observing as a spectator.</p>
+        <p style="color:var(--text-muted);font-size:12px;margin-top:4px;">Players are making their choices...</p>
+      `;
+      choiceSection.parentNode.insertBefore(spectatorSection, choiceSection);
+    }
+    spectatorSection.style.display = 'block';
+  } else {
+    if (spectatorSection) spectatorSection.style.display = 'none';
+    choiceSection.style.display = hasSubmitted ? 'none' : 'block';
+    waitingSection.style.display = hasSubmitted ? 'block' : 'none';
+  }
 
   // Round summary (show last round's results)
   const summaryEl = document.getElementById('round-summary');
@@ -338,6 +412,7 @@ function renderGame(state) {
   if (state.isHost) {
     hostControls.style.display = 'block';
     document.getElementById('toggle-auto-advance').checked = state.autoAdvance;
+    document.getElementById('toggle-hide-resource').checked = state.hideResource;
   } else {
     hostControls.style.display = 'none';
   }
@@ -551,6 +626,50 @@ window.toggleRoundDetail = function(idx) {
   el.classList.toggle('open');
   arrow.classList.toggle('open');
 };
+
+// ── Round Transition Overlay ─────────────────────────────────
+function showRoundOverlay(lastRound, state, isFinal = false) {
+  const overlay = document.getElementById('round-overlay');
+  const iconEl = document.getElementById('overlay-icon');
+  const titleEl = document.getElementById('overlay-title');
+  const subtitleEl = document.getElementById('overlay-subtitle');
+
+  const netChange = -lastRound.totalExtracted + lastRound.regen;
+  const collapsed = state.resource <= 0 || (state.resource === null && isFinal);
+
+  if (collapsed && isFinal) {
+    iconEl.className = 'overlay-icon danger';
+    iconEl.textContent = '💀';
+    titleEl.textContent = 'The Commons Collapsed!';
+    titleEl.style.color = 'var(--danger)';
+    subtitleEl.textContent = `${lastRound.totalExtracted} extracted, only +${lastRound.regen} regenerated`;
+  } else if (isFinal) {
+    iconEl.className = 'overlay-icon regen';
+    iconEl.textContent = '🎉';
+    titleEl.textContent = 'Game Over — The Commons Survived!';
+    titleEl.style.color = 'var(--success)';
+    subtitleEl.textContent = `${state.resource !== null ? state.resource + ' units remain' : 'Final results below'}`;
+  } else if (netChange < 0) {
+    iconEl.className = 'overlay-icon warning';
+    iconEl.textContent = '📉';
+    titleEl.textContent = `Round ${lastRound.round} Complete`;
+    titleEl.style.color = 'var(--warning)';
+    subtitleEl.textContent = `${lastRound.totalExtracted} extracted, +${lastRound.regen} regenerated (net ${netChange})`;
+  } else {
+    iconEl.className = 'overlay-icon regen';
+    iconEl.textContent = '📈';
+    titleEl.textContent = `Round ${lastRound.round} Complete`;
+    titleEl.style.color = 'var(--success)';
+    subtitleEl.textContent = `${lastRound.totalExtracted} extracted, +${lastRound.regen} regenerated (net +${netChange})`;
+  }
+
+  overlay.classList.add('visible');
+
+  // Auto-dismiss after 2.5 seconds (longer for final)
+  setTimeout(() => {
+    overlay.classList.remove('visible');
+  }, isFinal ? 3500 : 2500);
+}
 
 // ── Helpers ──────────────────────────────────────────────────
 function showError(msg) {

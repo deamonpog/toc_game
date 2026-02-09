@@ -104,6 +104,18 @@
             </div>
           </div>
 
+          <div class="config-section">
+            <h3>Host Options</h3>
+            <label class="toggle-label">
+              <input type="checkbox" id="cfg-host-plays" checked>
+              <span>Host participates as a player</span>
+            </label>
+            <label class="toggle-label" style="margin-top:10px;">
+              <input type="checkbox" id="cfg-hide-resource">
+              <span>Hide resource amount from players</span>
+            </label>
+          </div>
+
           <button id="btn-create" class="btn btn-primary">Create Room</button>
         </div>
 
@@ -176,7 +188,28 @@
           </div>
         </div>
 
+        <div id="lobby-host-options" class="config-section host-only" style="display:none;">
+          <h3>Host Options</h3>
+          <label class="toggle-label">
+            <input type="checkbox" id="lobby-host-plays" checked>
+            <span>Host participates as a player</span>
+          </label>
+          <label class="toggle-label" style="margin-top:10px;">
+            <input type="checkbox" id="lobby-hide-resource">
+            <span>Hide resource amount from players</span>
+          </label>
+        </div>
+
         <button id="btn-start" class="btn btn-primary host-only" style="display:none;">Start Game</button>
+      </div>
+    </div>
+
+    <!-- ─── ROUND TRANSITION OVERLAY ─── -->
+    <div id="round-overlay" class="round-overlay">
+      <div class="round-overlay-content">
+        <div id="overlay-icon" class="overlay-icon"></div>
+        <h2 id="overlay-title"></h2>
+        <p id="overlay-subtitle"></p>
       </div>
     </div>
 
@@ -266,6 +299,10 @@
               <span>Auto-advance when all submit</span>
             </label>
           </div>
+          <label class="toggle-label">
+            <input type="checkbox" id="toggle-hide-resource">
+            <span>Hide resource from players</span>
+          </label>
           <button id="btn-reset" class="btn btn-danger btn-sm">Reset Game</button>
         </div>
       </div>

@@ -842,6 +842,106 @@ body {
   color: var(--primary);
 }
 
+/* ── Round Transition Overlay ─────────────────────────────── */
+.round-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(15, 17, 23, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.round-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.round-overlay-content {
+  text-align: center;
+  animation: overlayPop 0.4s ease;
+}
+@keyframes overlayPop {
+  0% { transform: scale(0.7); opacity: 0; }
+  70% { transform: scale(1.05); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.overlay-icon {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 20px;
+  font-size: 40px;
+}
+.overlay-icon.regen {
+  background: var(--success-dim);
+  color: var(--success);
+}
+.overlay-icon.warning {
+  background: var(--warning-dim);
+  color: var(--warning);
+}
+.overlay-icon.danger {
+  background: var(--danger-dim);
+  color: var(--danger);
+}
+.round-overlay-content h2 {
+  font-size: 28px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+.round-overlay-content p {
+  font-size: 16px;
+  color: var(--text-dim);
+}
+
+/* Resource hidden */
+.resource-hidden .resource-value {
+  filter: blur(12px);
+  user-select: none;
+}
+.resource-hidden .resource-bar-container {
+  filter: blur(8px);
+}
+.resource-hidden .resource-sub {
+  filter: blur(8px);
+}
+
+/* Spectator badge */
+.player-spectator-tag {
+  font-size: 11px;
+  color: var(--primary);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Spectator notice during game */
+.spectator-section {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 32px;
+  text-align: center;
+  margin-bottom: 20px;
+}
+.spectator-section .spectator-icon {
+  font-size: 32px;
+  margin-bottom: 8px;
+}
+.spectator-section p {
+  color: var(--text-dim);
+  font-size: 14px;
+}
+
 /* End Actions */
 .end-actions {
   display: flex;
