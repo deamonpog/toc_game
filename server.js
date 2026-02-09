@@ -332,6 +332,20 @@ io.on('connection', (socket) => {
     broadcastState(currentRoom);
   });
 
+  socket.on('leave_room', () => {
+    if (!currentRoom) return;
+    currentRoom.players.delete(socket.id);
+    socket.leave(currentRoom.id);
+
+    // If no players left, delete the room immediately
+    if (currentRoom.players.size === 0) {
+      rooms.delete(currentRoom.id);
+    } else {
+      broadcastState(currentRoom);
+    }
+    currentRoom = null;
+  });
+
   socket.on('disconnect', () => {
     if (!currentRoom) return;
     const player = currentRoom.players.get(socket.id);

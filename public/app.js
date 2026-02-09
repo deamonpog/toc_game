@@ -153,10 +153,42 @@ document.getElementById('btn-update-regen').addEventListener('click', () => {
 });
 
 // ── End Screen ───────────────────────────────────────────────
+document.getElementById('btn-download-json').addEventListener('click', () => {
+  if (!currentState) return;
+  const exportData = {
+    roomId: currentState.roomId,
+    exportedAt: new Date().toISOString(),
+    settings: {
+      startingResource: currentState.startingResource,
+      maxRounds: currentState.maxRounds,
+      regenMode: currentState.regenMode,
+      regenThresholdPercent: currentState.regenThresholdPercent,
+      regenHigh: currentState.regenHigh,
+      regenLow: currentState.regenLow,
+      regenPercent: currentState.regenPercent,
+    },
+    finalResource: currentState.resource,
+    outcome: currentState.resource <= 0 ? 'collapsed' : 'survived',
+    playerCount: currentState.playerCount,
+    leaderboard: currentState.leaderboard,
+    rounds: currentState.history,
+  };
+  const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `commons-game-${currentState.roomId}-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
 document.getElementById('btn-play-again').addEventListener('click', () => {
   socket.emit('reset_game');
 });
 document.getElementById('btn-back-home').addEventListener('click', () => {
+  socket.emit('leave_room');
   window.location.reload();
 });
 

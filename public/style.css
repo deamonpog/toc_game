@@ -842,6 +842,15 @@ body {
   color: var(--primary);
 }
 
+/* End Actions */
+.end-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
 /* ── Responsive ───────────────────────────────────────────── */
 @media (max-width: 480px) {
   .screen {
